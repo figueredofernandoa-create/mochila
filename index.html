@@ -1,0 +1,209 @@
+
+<h2 class="sr-only">Visualizador interactivo del algoritmo Mochila fraccionaria (greedy). Permite configurar ítems y capacidad, y muestra el proceso paso a paso.</h2>
+
+<style>
+  .mk-root { font-family: var(--font-sans); padding: 1rem 0; color: var(--color-text-primary); }
+  .mk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 1.5rem; }
+  .mk-card { background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem 1.25rem; }
+  .mk-label { font-size: 13px; color: var(--color-text-secondary); margin-bottom: 6px; }
+  .mk-val { font-size: 22px; font-weight: 500; }
+  .mk-items-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .mk-items-table th { text-align: left; color: var(--color-text-secondary); font-weight: 400; padding: 4px 8px; border-bottom: 0.5px solid var(--color-border-tertiary); }
+  .mk-items-table td { padding: 6px 8px; border-bottom: 0.5px solid var(--color-border-tertiary); }
+  .step-row { transition: background 0.3s; }
+  .step-row.active { background: #EAF3DE; }
+  .step-row.done { background: #E6F1FB; }
+  .step-row.partial { background: #FAEEDA; }
+  .step-bar { display: inline-block; height: 10px; border-radius: 4px; vertical-align: middle; margin-right: 6px; }
+  .mk-log { margin-top: 1rem; font-size: 12px; color: var(--color-text-secondary); max-height: 160px; overflow-y: auto; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); padding: 8px 12px; background: var(--color-background-secondary); }
+  .log-line { padding: 2px 0; border-bottom: 0.5px solid var(--color-border-tertiary); }
+  .log-line:last-child { border-bottom: none; }
+  .mk-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 1.5rem; }
+  .mk-capacity { display: flex; align-items: center; gap: 10px; margin-bottom: 1rem; }
+  .weight-bar-wrap { width: 100%; height: 22px; background: var(--color-background-secondary); border-radius: 11px; overflow: hidden; border: 0.5px solid var(--color-border-tertiary); margin: 6px 0 12px; }
+  .weight-bar-fill { height: 100%; border-radius: 11px; transition: width 0.4s; background: #378ADD; }
+  .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: var(--border-radius-md); font-weight: 500; }
+  .badge-full { background: #E6F1FB; color: #0C447C; }
+  .badge-partial { background: #FAEEDA; color: #633806; }
+  .badge-skip { background: #F1EFE8; color: #444441; }
+  .badge-empty { background: #F1EFE8; color: #888780; }
+  .section-title { font-size: 15px; font-weight: 500; margin: 0 0 10px; }
+  .add-item-row { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 6px; align-items: center; margin-bottom: 10px; }
+  .add-item-row input { min-width: 0; }
+</style>
+
+<div class="mk-root">
+
+  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem;">
+    <p class="section-title" style="margin:0">Mochila fraccionaria — greedy</p>
+    <button onclick="resetDefault()" style="font-size:12px;">Restablecer ejemplo</button>
+  </div>
+
+  <div class="mk-card" style="margin-bottom:1rem;">
+    <p class="mk-label">Capacidad de la mochila (M)</p>
+    <div class="mk-capacity">
+      <input type="range" min="5" max="100" value="50" id="capacity" style="flex:1;" oninput="document.getElementById('cap-out').textContent=this.value" />
+      <span id="cap-out" style="font-size:14px; font-weight:500; min-width:32px;">50</span>
+    </div>
+    <p class="section-title" style="font-size:13px; margin:8px 0 6px;">Agregar ítem</p>
+    <div class="add-item-row">
+      <input type="number" id="new-name" placeholder="Nombre" style="font-size:13px;" />
+      <input type="number" id="new-ben" placeholder="Beneficio" min="1" style="font-size:13px;" />
+      <input type="number" id="new-peso" placeholder="Peso" min="0.1" step="0.1" style="font-size:13px;" />
+      <button onclick="addItem()" style="font-size:13px; white-space:nowrap;">+ Ítem</button>
+    </div>
+    <table class="mk-items-table" id="input-table">
+      <thead><tr>
+        <th>Ítem</th><th>Beneficio (b)</th><th>Peso (p)</th><th>Ratio b/p</th><th></th>
+      </tr></thead>
+      <tbody id="items-body"></tbody>
+    </table>
+  </div>
+
+  <button onclick="runAlgorithm()" style="margin-bottom:1.5rem; font-size:14px;">Ejecutar algoritmo ↗</button>
+
+  <div id="result-section" style="display:none;">
+    <p class="section-title">Resultado de la ejecución</p>
+    <div class="mk-grid" id="metrics-grid"></div>
+
+    <div class="mk-card" style="margin-bottom:1rem;">
+      <p class="mk-label" style="margin-bottom:6px;">Peso usado</p>
+      <div class="weight-bar-wrap"><div class="weight-bar-fill" id="weight-bar" style="width:0%"></div></div>
+      <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--color-text-secondary);">
+        <span id="used-lbl">0</span><span id="cap-lbl">50</span>
+      </div>
+    </div>
+
+    <div class="mk-card" style="margin-bottom:1rem;">
+      <p class="section-title" style="font-size:13px;">Proceso — iteraciones del WHILE</p>
+      <table class="mk-items-table">
+        <thead><tr>
+          <th>i</th><th>Ítem</th><th>Peso</th><th>Peso acum.</th><th>sol[i]</th><th>Estado</th>
+        </tr></thead>
+        <tbody id="steps-body"></tbody>
+      </table>
+    </div>
+
+    <div class="mk-log" id="log"></div>
+  </div>
+</div>
+
+<script>
+let items = [
+  { name: 'A', b: 60, p: 10 },
+  { name: 'B', b: 100, p: 20 },
+  { name: 'C', b: 120, p: 30 },
+];
+let itemCounter = 4;
+
+function renderInputTable() {
+  const sorted = [...items].sort((a,b) => (b.b/b.p)-(a.b/a.p));
+  const tbody = document.getElementById('items-body');
+  tbody.innerHTML = '';
+  sorted.forEach((it, idx) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${it.name}</td><td>${it.b}</td><td>${it.p}</td><td>${(it.b/it.p).toFixed(2)}</td>
+      <td><button onclick="removeItem('${it.name}')" style="font-size:11px; padding:2px 6px;">×</button></td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function removeItem(name) {
+  items = items.filter(i => i.name !== name);
+  renderInputTable();
+}
+
+function addItem() {
+  const n = document.getElementById('new-name').value || ('Ítem '+itemCounter++);
+  const b = parseFloat(document.getElementById('new-ben').value);
+  const p = parseFloat(document.getElementById('new-peso').value);
+  if (!b || !p || p<=0) { alert('Ingresa beneficio y peso válidos.'); return; }
+  items.push({ name: n, b, p });
+  document.getElementById('new-name').value='';
+  document.getElementById('new-ben').value='';
+  document.getElementById('new-peso').value='';
+  renderInputTable();
+}
+
+function resetDefault() {
+  items = [{ name:'A',b:60,p:10},{ name:'B',b:100,p:20},{ name:'C',b:120,p:30}];
+  itemCounter=4;
+  document.getElementById('capacity').value=50;
+  document.getElementById('cap-out').textContent='50';
+  document.getElementById('result-section').style.display='none';
+  renderInputTable();
+}
+
+function runAlgorithm() {
+  const M = parseFloat(document.getElementById('capacity').value);
+  const n = items.length;
+  const sorted = [...items].sort((a,b)=>(b.b/b.p)-(a.b/a.p));
+
+  const sol = new Array(n).fill(0.0);
+  let peso_en_curso = 0.0;
+  let i = 0;
+  const steps = [];
+  const logs = [];
+
+  logs.push(`Inicio: M=${M}, n=${n}`);
+  logs.push(`Elementos ordenados por ratio b/p: ${sorted.map(e=>`${e.name}(${(e.b/e.p).toFixed(2)})`).join(', ')}`);
+
+  while (peso_en_curso < M && i < n) {
+    const e = sorted[i];
+    let state = '';
+    if ((e.p + peso_en_curso) <= M) {
+      sol[i] = 1.0;
+      state = 'full';
+      logs.push(`i=${i+1}: "${e.name}" cabe completo → sol[${i+1}]=1.0`);
+    } else {
+      sol[i] = (M - peso_en_curso) / e.p;
+      state = 'partial';
+      logs.push(`i=${i+1}: "${e.name}" no cabe completo → fracción = (${M}-${peso_en_curso.toFixed(2)})/${e.p} = ${sol[i].toFixed(4)}`);
+    }
+    const added = sol[i]*e.p;
+    peso_en_curso += added;
+    steps.push({ i:i+1, name:e.name, peso:e.p, acum:peso_en_curso, sol:sol[i], state });
+    i++;
+  }
+
+  const totalBeneficio = steps.reduce((acc,s,idx)=>acc+sorted[idx].b*s.sol,0);
+  logs.push(`Fin del WHILE. Peso total usado: ${peso_en_curso.toFixed(2)}/${M}`);
+  logs.push(`Beneficio total obtenido: ${totalBeneficio.toFixed(2)}`);
+
+  document.getElementById('result-section').style.display='block';
+
+  const mg = document.getElementById('metrics-grid');
+  mg.innerHTML = `
+    <div class="mk-card"><div class="mk-label">Capacidad (M)</div><div class="mk-val">${M}</div></div>
+    <div class="mk-card"><div class="mk-label">Ítems considerados</div><div class="mk-val">${steps.length} / ${n}</div></div>
+    <div class="mk-card"><div class="mk-label">Peso usado</div><div class="mk-val">${peso_en_curso.toFixed(2)}</div></div>
+    <div class="mk-card"><div class="mk-label">Beneficio total</div><div class="mk-val">${totalBeneficio.toFixed(2)}</div></div>
+  `;
+
+  const pct = Math.min(100, (peso_en_curso/M)*100);
+  document.getElementById('weight-bar').style.width = pct.toFixed(1)+'%';
+  document.getElementById('used-lbl').textContent = peso_en_curso.toFixed(2);
+  document.getElementById('cap-lbl').textContent = M;
+
+  const sb = document.getElementById('steps-body');
+  sb.innerHTML = '';
+  steps.forEach(s => {
+    const tr = document.createElement('tr');
+    tr.className = 'step-row ' + (s.state==='full'?'done':s.state==='partial'?'partial':'');
+    const badge = s.state==='full'
+      ? '<span class="badge badge-full">completo</span>'
+      : '<span class="badge badge-partial">fracción</span>';
+    const barW = Math.round((s.sol)*100);
+    tr.innerHTML = `<td>${s.i}</td><td>${s.name}</td><td>${s.peso}</td>
+      <td>${s.acum.toFixed(2)}</td>
+      <td><span class="step-bar" style="width:${barW}px;background:${s.state==='full'?'#378ADD':'#EF9F27'}"></span>${s.sol.toFixed(4)}</td>
+      <td>${badge}</td>`;
+    sb.appendChild(tr);
+  });
+
+  const logDiv = document.getElementById('log');
+  logDiv.innerHTML = logs.map(l=>`<div class="log-line">${l}</div>`).join('');
+}
+
+renderInputTable();
+</script>
